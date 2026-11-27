@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firewall Protection Dashboard</title>
+<style>
+:root{font-family:Arial,sans-serif;color:#172033;background:#f4f6fa}
+body{margin:0}.wrap{max-width:1050px;margin:32px auto;padding:0 18px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:27px;margin:0}.sub{color:#657087;margin-top:7px}
+.card{background:white;border:1px solid #e1e6ef;border-radius:12px;padding:20px;margin:18px 0;box-shadow:0 3px 12px #14213d0a}
+.status{font-weight:700;padding:7px 12px;border-radius:20px;background:#eee}.up{background:#d9f7e5;color:#146c3a}.down{background:#ffe2e2;color:#a21e1e}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+label{display:block;font-size:13px;font-weight:700;margin:10px 0 5px}
+input,select{width:100%;box-sizing:border-box;padding:11px;border:1px solid #cbd3df;border-radius:7px;background:#fff}
+button{border:0;border-radius:7px;padding:11px 16px;font-weight:700;cursor:pointer;background:#1f5fbf;color:white;margin-top:14px}
+button.secondary{background:#596579}button.danger{background:#b52d38}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;border-bottom:1px solid #e8ecf2;padding:10px;font-size:14px}
+small,.muted{color:#68758a}.message{margin-top:12px;min-height:20px;font-size:14px}
+code{background:#eef1f6;padding:2px 5px;border-radius:4px}
+@media(max-width:600px){h1{font-size:22px}.card{padding:15px}}
+</style>
+</head>
+<body><main class="wrap">
+<header><div><h1>Firewall Protection Dashboard</h1><div class="sub">nftables host firewall management</div></div><span id="status" class="status">Checking…</span></header>
+<section class="card">
+<h2>Firewall status</h2><p id="statusText" class="muted">Checking nftables table…</p>
+<button class="secondary" onclick="refreshAll()">Refresh status and logs</button>
+</section>
+<section class="card">
+<h2>Create firewall rule</h2>
+<p class="muted">Rules match one source IP, protocol, and destination port. BLOCK rules take precedence over ALLOW rules.</p>
+<div class="grid">
+<div><label for="action">Action</label><select id="action"><option value="allow">ALLOW</option><option value="block">BLOCK</option></select></div>
+<div><label for="source">Source IP</label><input id="source" placeholder="192.168.1.101"></div>
+<div><label for="protocol">Protocol</label><select id="protocol"><option value="tcp">TCP</option><option value="udp">UDP</option></select></div>
+<div><label for="port">Destination port</label><input id="port" type="number" min="1" max="65535" placeholder="8080"></div>
+</div>
+<button onclick="addRule()">Apply rule</button><div id="message" class="message" role="status"></div>
+</section>
+<section class="card">
+<h2>Recent dashboard activity</h2>
+<table><thead><tr><th>Time</th><th>Source</th><th>Activity</th></tr></thead><tbody id="logs"><tr><td colspan="3">No activity yet.</td></tr></tbody></table>
+</section>
+<section class="card"><h2>Lab services</h2><p>Dashboard: <code>TCP 5000</code> · TCP echo demo: <code>TCP 8080</code> · UDP echo demo: <code>UDP 9999</code></p><small>Keep this dashboard restricted to your trusted lab network.</small></section>
+</main>
+<script>
+async function refreshStatus(){
+ const badge=document.getElementById('status'), text=document.getElementById('statusText');
+ try{const r=await fetch('/api/status');const d=await r.json();
+ if(d.active){badge.textContent='ACTIVE';badge.className='status up';text.textContent=d.message||'Firewall table is loaded.';}
+ else{badge.textContent='INACTIVE';badge.className='status down';text.textContent=d.error||d.message||'Firewall table is not loaded.';}
+ }catch(e){badge.textContent='ERROR';badge.className='status down';text.textContent='Unable to contact dashboard API.';}
+}
+async function refreshLogs(){
+ const r=await fetch('/api/logs');const rows=await r.json();const body=document.getElementById('logs');
+ body.innerHTML='';
+ if(!rows.length){body.innerHTML='<tr><td colspan="3">No activity yet.</td></tr>';return;}
+ rows.forEach(x=>{const tr=document.createElement('tr');[x.time,x.source,x.message].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.appendChild(td);});body.appendChild(tr);});
+}
+async function addRule(){
+ const payload={action:document.getElementById('action').value,source:document.getElementById('source').value.trim(),protocol:document.getElementById('protocol').value,port:document.getElementById('port').value};
+ const box=document.getElementById('message');box.textContent='Applying rule…';
+ try{const r=await fetch('/api/rules',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();box.textContent=d.message||d.error||'Request complete.';if(r.ok){await refreshAll();}}
+ catch(e){box.textContent='Request failed. Check dashboard service logs.';}
+}
+async function refreshAll(){await refreshStatus();await refreshLogs();}
+refreshAll();setInterval(refreshAll,10000);
+</script></body></html>
